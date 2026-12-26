@@ -42,8 +42,8 @@ configure<ApplicationExtension> {
         create("hh") {
             dimension = "brand"
             applicationId = "am.dgsolutions.hhphone"
-            versionCode = 48
-            versionName = "0.9.30"
+            versionCode = 49
+            versionName = "0.9.31"
             androidResources.localeFilters += listOf("en", "ru", "hy")
         }
     }

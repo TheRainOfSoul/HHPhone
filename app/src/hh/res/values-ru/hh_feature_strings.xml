@@ -101,6 +101,16 @@
     <string name="hh_favorite">Избранное</string>
     <string name="hh_call_via">Позвонить через</string>
     <string name="hh_copy_text">Копировать</string>
+    <string name="hh_reply">Ответить</string>
+    <string name="hh_copy_code">Скопировать код %1$s</string>
+    <string name="hh_code_copied">Код скопирован</string>
+    <string name="hh_pin_chat">Закрепить</string>
+    <string name="hh_unpin_chat">Открепить</string>
+    <string name="hh_archive">Архив</string>
+    <string name="hh_to_archive">В архив</string>
+    <string name="hh_from_archive">Из архива</string>
+    <string name="hh_search_messages">Поиск по чатам и сообщениям</string>
+    <string name="hh_found_messages">Сообщения</string>
     <string name="hh_registered">на связи</string>
     <string name="hh_not_registered">нет связи</string>
     <string name="hh_add_account">Добавить учётку</string>

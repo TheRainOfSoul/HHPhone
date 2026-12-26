@@ -97,6 +97,16 @@
     <string name="hh_favorite">Favorite</string>
     <string name="hh_call_via">Call via</string>
     <string name="hh_copy_text">Copy</string>
+    <string name="hh_reply">Reply</string>
+    <string name="hh_copy_code">Copy code %1$s</string>
+    <string name="hh_code_copied">Code copied</string>
+    <string name="hh_pin_chat">Pin</string>
+    <string name="hh_unpin_chat">Unpin</string>
+    <string name="hh_archive">Archive</string>
+    <string name="hh_to_archive">Archive</string>
+    <string name="hh_from_archive">Unarchive</string>
+    <string name="hh_search_messages">Search chats and messages</string>
+    <string name="hh_found_messages">Messages</string>
     <string name="hh_registered">registered</string>
     <string name="hh_not_registered">not registered</string>
     <string name="hh_add_account">Add account</string>

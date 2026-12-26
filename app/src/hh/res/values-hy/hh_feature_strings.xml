@@ -97,6 +97,16 @@
     <string name="hh_favorite">Ընտրյալ</string>
     <string name="hh_call_via">Զանգել՝</string>
     <string name="hh_copy_text">Պատճենել</string>
+    <string name="hh_reply">Պատասխանել</string>
+    <string name="hh_copy_code">Պատճենել %1$s կոդը</string>
+    <string name="hh_code_copied">Կոդը պատճենված է</string>
+    <string name="hh_pin_chat">Ամրացնել</string>
+    <string name="hh_unpin_chat">Ապամրացնել</string>
+    <string name="hh_archive">Արխիվ</string>
+    <string name="hh_to_archive">Արխիվացնել</string>
+    <string name="hh_from_archive">Հանել արխիվից</string>
+    <string name="hh_search_messages">Որոնում զրույցներում և հաղորդագրություններում</string>
+    <string name="hh_found_messages">Հաղորդագրություններ</string>
     <string name="hh_registered">կապի մեջ է</string>
     <string name="hh_not_registered">կապ չկա</string>
     <string name="hh_add_account">Ավելացնել հաշիվ</string>

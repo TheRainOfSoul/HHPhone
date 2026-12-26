@@ -27,6 +27,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
@@ -642,14 +646,52 @@ private fun HHChatsTab(ctx: Context, navController: NavController) {
     val lines = hhLines()
     var choose by remember { mutableStateOf(false) }
     fun open(aor: String) { if (!checkLockedAndToast(ctx)) navController.navigate("chats/${Uri.encode(aor)}") }
+    fun openChat(m: Message) = navController.navigate("chat/${Uri.encode(m.aor)}/${Uri.encode(m.peerUri)}")
+    LaunchedEffect(Unit) { HHChatPrefs.load(ctx) }
+    val pinned by HHChatPrefs.pinned
+    val archived by HHChatPrefs.archived
+    var q by rememberSaveable { mutableStateOf("") }
+    var showArchive by rememberSaveable { mutableStateOf(false) }
+    val needle = q.trim()
+    // поиск по тексту — в базе SMS, с паузой 300 мс после ввода
+    val found by produceState(emptyList<Message>(), needle, smsVer) {
+        value = if (needle.length < 2) emptyList() else { delay(300); withContext(Dispatchers.IO) { hhSearchMessages(ctx, needle) } }
+    }
+    val key = { m: Message -> HHMsgLogic.chatKey(m.aor, m.peerUri) }
+    val inArchive = chats.filter { key(it) in archived }
+    val shown = when {
+        needle.isNotEmpty() -> chats.filter { hhName(it.peerUri).contains(needle, true) || HHUiLogic.peerKey(it.peerUri).contains(needle) }
+        showArchive -> inArchive
+        else -> chats.filter { key(it) !in archived }.sortedByDescending { key(it) in pinned }   // закреплённые сверху, порядок по времени
+    }
+    BackHandler(showArchive && needle.isEmpty()) { showArchive = false }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()) {
-        if (chats.isEmpty()) item {
-            Text(stringResource(R.string.hh_no_chats), Modifier.fillMaxWidth().padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), singleLine = true,
+                placeholder = { Text(stringResource(R.string.hh_search_messages)) }, shape = RoundedCornerShape(24.dp))
         }
-        items(chats, key = { it.aor + "|" + it.peerUri }) { m ->
+        if (needle.isEmpty() && (showArchive || inArchive.isNotEmpty())) item {
+            Row(Modifier.fillMaxWidth().clickable { showArchive = !showArchive }.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (showArchive) Icons.AutoMirrored.Filled.ArrowBack else Icons.Outlined.Archive, null,
+                    Modifier.size(44.dp).padding(10.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.hh_archive) + if (showArchive) "" else " · ${inArchive.size}", fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+                    fontWeight = if (!showArchive && inArchive.any { it.new }) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+        if (shown.isEmpty() && found.isEmpty()) item {
+            Text(stringResource(if (needle.isNotEmpty()) R.string.hh_nothing_found else R.string.hh_no_chats),
+                Modifier.fillMaxWidth().padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(shown, key = { it.aor + "|" + it.peerUri }) { m ->
             val name = hhName(m.peerUri)
-            Row(Modifier.fillMaxWidth().clickable { navController.navigate("chat/${Uri.encode(m.aor)}/${Uri.encode(m.peerUri)}") }
+            val k = key(m)
+            var menu by remember { mutableStateOf(false) }
+            Box {
+            Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menu = true }) { openChat(m) }
                 .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 HHAvatar(name, m.peerUri, 44.dp)
                 Spacer(Modifier.width(12.dp))
@@ -658,9 +700,41 @@ private fun HHChatsTab(ctx: Context, navController: NavController) {
                         fontWeight = if (m.new) FontWeight.Bold else FontWeight.Normal)
                     Text(m.message, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(hhAgo(ctx, m.timeStamp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(hhAgo(ctx, m.timeStamp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (k in pinned) Icon(Icons.Outlined.PushPin, stringResource(R.string.hh_pin_chat), Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            val pinLabel = stringResource(if (k in pinned) R.string.hh_unpin_chat else R.string.hh_pin_chat)
+            val archLabel = stringResource(if (k in archived) R.string.hh_from_archive else R.string.hh_to_archive)
+            CustomElements.DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                items = if (k in archived) listOf(archLabel) else listOf(pinLabel, archLabel)) { item ->
+                menu = false
+                if (item == pinLabel) HHChatPrefs.togglePin(ctx, k) else HHChatPrefs.toggleArchive(ctx, k)
+            }
             }
         }
+        if (found.isNotEmpty()) {
+            item {
+                Text(stringResource(R.string.hh_found_messages), Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                    fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+            }
+            items(found, key = { "f" + it.smsId + "|" + it.aor + "|" + it.peerUri + "|" + it.timeStamp }) { m ->
+                val name = hhName(m.peerUri)
+                Row(Modifier.fillMaxWidth().clickable { openChat(m) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    HHAvatar(name, m.peerUri, 44.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+                        Text(m.message, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(hhAgo(ctx, m.timeStamp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item { Spacer(Modifier.height(88.dp)) }   // последняя строка не под кнопкой «Новый чат»
     }
     if (lines.isNotEmpty()) Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)) {
         ExtendedFloatingActionButton(onClick = { if (lines.size == 1) open(lines[0].aor) else choose = true },

@@ -62,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -166,6 +167,7 @@ private fun ChatScreen(
     }
 
     var areMessagesLoaded by remember(aor, peerUri) { mutableStateOf(false) }
+    val reply = remember(aor, peerUri) { mutableStateOf<String?>(null) }   // HHPhone: «Ответить» — цитата в поле ввода
 
     val reloadMessages = {
         Log.d(TAG, "Reloading messages for $aor peer $peerUri")
@@ -219,7 +221,8 @@ private fun ChatScreen(
                 viewModel = viewModel,
                 account = account,
                 peerUri = peerUri,
-                addMessage = addMessage
+                addMessage = addMessage,
+                reply = reply
             )
         },
         content = { contentPadding ->
@@ -228,7 +231,8 @@ private fun ChatScreen(
                     contentPadding,
                     account, peerUri,
                     chatMessages,
-                    reloadMessages
+                    reloadMessages,
+                    reply
                 )
         }
     )
@@ -358,7 +362,8 @@ private fun ChatContent(
     account: Account,
     peerUri: String,
     messages: List<Message>,
-    onMessageDeleted: () -> Unit
+    onMessageDeleted: () -> Unit,
+    reply: MutableState<String?>
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(contentPadding),
@@ -366,7 +371,7 @@ private fun ChatContent(
     ) {
         Account(account)
         Spacer(modifier = Modifier.weight(1f))
-        Messages(account, peerUri, messages, onMessageDeleted)
+        Messages(account, peerUri, messages, onMessageDeleted, reply)
     }
 }
 
@@ -386,7 +391,8 @@ private fun Messages(
     account: Account,
     peerUri: String,
     messages: List<Message>,
-    onMessageDeleted: () -> Unit
+    onMessageDeleted: () -> Unit,
+    reply: MutableState<String?>
 ) {
     // Групповой MMS: отправитель каждого входящего уже в теле ("Имя: текст"), а сырой "mms:<thread>" подписью не нужен.
     val peerName = if (HHSms.isGroup(peerUri)) "" else Utils.friendlyUri(
@@ -399,6 +405,7 @@ private fun Messages(
     val shortMessageQuestion = stringResource(R.string.short_message_question)
     val deleteString = stringResource(R.string.delete)
     val copyString = stringResource(R.string.hh_copy_text)
+    val replyString = stringResource(R.string.hh_reply)
     val ctx = LocalContext.current
 
     val showDialog = remember { mutableStateOf(false) }
@@ -470,13 +477,10 @@ private fun Messages(
                 modifier = Modifier.padding(end = 12.dp)
             ) {
                 CustomElements.DropdownMenu(expanded = menu.value, onDismissRequest = { menu.value = false },
-                    items = listOf(copyString, deleteString)) { item ->
+                    items = listOf(replyString, copyString, deleteString)) { item ->
                     menu.value = false
-                    if (item == copyString) {
-                        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                            .setPrimaryClip(android.content.ClipData.newPlainText("sms", message.message))
-                        return@DropdownMenu
-                    }
+                    if (item == replyString) { reply.value = HHMsgLogic.quote(message.message); return@DropdownMenu }
+                    if (item == copyString) { hhCopy(ctx, message.message); return@DropdownMenu }
                         dialogMessage.value = shortMessageQuestion
                         secondButtonText.value = ""
                         lastButtonText.value = deleteString
@@ -530,14 +534,13 @@ private fun Messages(
                                     color = if (message.mark == "!") MaterialTheme.colorScheme.error else textColor)
                         }
                         Row {   // без SelectionContainer: он перехватывает долгое нажатие; копирование — в меню
-                            Text(
-                                text = message.message,
-                                color = textColor,
-                                fontWeight = if (message.direction == MESSAGE_DOWN && message.new)
-                                    FontWeight.Bold
-                                else
-                                    FontWeight.Normal
-                            )
+                            HHMessageText(message.message, textColor, message.direction == MESSAGE_DOWN && message.new)
+                        }
+                        if (down) HHMsgLogic.otpCode(message.message)?.let { code ->   // одноразовый код — одной кнопкой
+                            val copied = stringResource(R.string.hh_code_copied)
+                            androidx.compose.material3.TextButton(onClick = {
+                                hhCopy(ctx, code); Toast.makeText(ctx, copied, Toast.LENGTH_SHORT).show()
+                            }) { Text(stringResource(R.string.hh_copy_code, code), color = textColor, fontWeight = FontWeight.Medium) }
                         }
                         if (message.images.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))
@@ -565,7 +568,8 @@ private fun NewMessage(
     viewModel: ViewModel,
     account: Account,
     peerUri: String,
-    addMessage: (message: Message) -> Unit
+    addMessage: (message: Message) -> Unit,
+    reply: MutableState<String?>
 ) {
     val ctx = LocalContext.current
     val aor = account.aor
@@ -577,6 +581,14 @@ private fun NewMessage(
     }
 
     val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(reply.value) {   // «Ответить»: цитата в начало поля, курсор в конец, клавиатура
+        val q = reply.value ?: return@LaunchedEffect
+        val t = q + newMessage.value.text
+        newMessage.value = TextFieldValue(t, androidx.compose.ui.text.TextRange(t.length))
+        viewModel.updateAorPeerMessage(aor, peerUri, t)
+        reply.value = null
+        try { focusRequester.requestFocus() } catch (e: IllegalStateException) { Log.w(TAG, "reply focus: $e") }
+    }
 
     val attachedImages = remember { mutableStateListOf<Uri>() }
     val photoLauncher = rememberLauncherForActivityResult(
