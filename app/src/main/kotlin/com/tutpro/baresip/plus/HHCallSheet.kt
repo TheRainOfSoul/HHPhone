@@ -89,6 +89,35 @@ fun NavGraphBuilder.hhRoutes(navController: NavController, viewModel: ViewModel)
 internal fun hhLineTargets(peer: String, lines: List<HHLine>): List<Triple<String, String, String>> =
     lines.mapNotNull { l -> HHUiLogic.dialTarget(peer, listOf(l), l.aor)?.let { (aor, n) -> Triple(hhLineLabel(l), aor, n) } }
 
+/** Выбор линии (SIP-номер или SIM) в нижней панели: крупные строки с доменом станции и состоянием связи. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HHLinePicker(title: String, lines: List<HHLine>, label: (HHLine) -> String, onDismiss: () -> Unit, onPick: (HHLine) -> Unit) {
+    val green = colorResource(R.color.colorTrafficGreen)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Text(title, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), fontSize = 18.sp,
+                fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+            lines.forEach { l ->
+                Row(Modifier.fillMaxWidth().clickable { onPick(l) }.padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = androidx.compose.foundation.shape.CircleShape, color = green, modifier = Modifier.size(44.dp)) {
+                        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Call, null, tint = Color.White) }
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(label(l), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        val sub = if (l.mobile) "" else HHPush.userDomain(l.aor).second + " · "
+                        Text(sub + stringResource(if (l.mobile || l.registered) R.string.hh_registered else R.string.hh_not_registered),
+                            fontSize = 13.sp, maxLines = 1,
+                            color = if (l.mobile || l.registered) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Чат с собеседником: номер — SIM-чат (или станция, если SIM нет), sip: — чат станции. */
 internal fun hhChatRoute(peer: String, aor: String, lines: List<HHLine>): String? {
     val number = HHUiLogic.peerKey(peer)
@@ -233,7 +262,7 @@ internal fun SheetItem(icon: ImageVector, text: String, tint: Color = MaterialTh
 /** Подпись линии строки журнала: SIM, станция или ничего (звонок другого приложения). */
 fun hhLogLine(aor: String): String? = when {
     aor.endsWith("@pstn") -> "SIM"
-    aor.startsWith("sip:") -> "HH " + HHPush.userDomain(aor).first
+    aor.startsWith("sip:") -> "SIP " + HHPush.userDomain(aor).first
     else -> null
 }
 

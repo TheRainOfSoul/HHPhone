@@ -259,7 +259,7 @@ internal fun hhLines(): List<HHLine> {
 private fun lineLabel(ctx: Context, l: HHLine): String =   // A4: на SIM-кнопке — имя оператора (одна SIM), иначе «SIM»
     if (l.mobile) (Utils.simCarrierLabel(ctx) ?: hhLineLabel(l)) else hhLineLabel(l)
 
-internal fun hhLineLabel(l: HHLine): String = if (l.mobile) "SIM" else "HH " + HHPush.userDomain(l.aor).first
+internal fun hhLineLabel(l: HHLine): String = if (l.mobile) "SIM" else "SIP " + HHPush.userDomain(l.aor).first
 
 @Composable
 private fun HHPhoneTab(ctx: Context, navController: NavController, viewModel: ViewModel) {
@@ -394,7 +394,7 @@ private fun HHPhoneTab(ctx: Context, navController: NavController, viewModel: Vi
                                         Icon(Icons.Default.Call, null, tint = Color.White)
                                         Spacer(Modifier.width(6.dp))
                                         val l = group[0]
-                                        Text(if (group.size > 1) "HH ▾" else lineLabel(ctx, l), color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(if (group.size > 1) "SIP ▾" else lineLabel(ctx, l), color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         if (group.size == 1 && !l.mobile) {
                                             Spacer(Modifier.width(6.dp))
                                             // точка регистрации: цвет + подпись для TalkBack
@@ -403,10 +403,9 @@ private fun HHPhoneTab(ctx: Context, navController: NavController, viewModel: Vi
                                         }
                                     }
                                 }
-                                CustomElements.DropdownMenu(expanded = choose, onDismissRequest = { choose = false },
-                                    items = group.map { lineLabel(ctx, it) }) { label ->
+                                if (choose) HHLinePicker(stringResource(R.string.hh_call_via), group, { lineLabel(ctx, it) }, { choose = false }) {
                                     choose = false
-                                    group.firstOrNull { lineLabel(ctx, it) == label }?.let { if (HHCalls.dial(ctx, viewModel, it.aor, number)) number = "" }
+                                    if (HHCalls.dial(ctx, viewModel, it.aor, number)) number = ""
                                 }
                             }
                         }
@@ -667,10 +666,9 @@ private fun HHChatsTab(ctx: Context, navController: NavController) {
         ExtendedFloatingActionButton(onClick = { if (lines.size == 1) open(lines[0].aor) else choose = true },
             icon = { Icon(Icons.AutoMirrored.Outlined.Chat, null) }, text = { Text(stringResource(R.string.hh_new_chat)) },
             containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-        CustomElements.DropdownMenu(expanded = choose, onDismissRequest = { choose = false },
-            items = lines.map { lineLabel(ctx, it) }) { label ->
+        if (choose) HHLinePicker(stringResource(R.string.hh_new_chat), lines, { lineLabel(ctx, it) }, { choose = false }) {
             choose = false
-            lines.firstOrNull { lineLabel(ctx, it) == label }?.let { open(it.aor) }
+            open(it.aor)
         }
     }
     }

@@ -99,6 +99,8 @@
     <string name="hh_paste">Вставить</string>
     <string name="hh_paste_empty">В буфере нет номера</string>
     <string name="hh_favorite">Избранное</string>
+    <string name="hh_call_via">Позвонить через</string>
+    <string name="hh_copy_text">Копировать</string>
     <string name="hh_registered">на связи</string>
     <string name="hh_not_registered">нет связи</string>
     <string name="hh_add_account">Добавить учётку</string>

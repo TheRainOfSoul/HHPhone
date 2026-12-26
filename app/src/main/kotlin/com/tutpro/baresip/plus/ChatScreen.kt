@@ -144,7 +144,15 @@ private fun ChatScreen(
 
     var chatMessages by remember(aor, peerUri) { mutableStateOf<List<Message>>(emptyList()) }
     val loadScope = rememberCoroutineScope()   // HHPhone: SIM-беседа читается из системной базы — не в главном потоке
-    val loadChat = { loadScope.launch { chatMessages = withContext(Dispatchers.IO) { loadPeerMessages(ctx, aor, peerUri) } } }
+    // отправка SMS меняет базу 3–4 раза подряд (outbox → sent → отчёт): прежнюю загрузку отменяем, всплеск сливаем в одну
+    val loadJob = remember(aor, peerUri) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val loadChat = {
+        loadJob.value?.cancel()
+        loadJob.value = loadScope.launch {
+            kotlinx.coroutines.delay(150)
+            chatMessages = withContext(Dispatchers.IO) { loadPeerMessages(ctx, aor, peerUri) }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -390,6 +398,7 @@ private fun Messages(
 
     val shortMessageQuestion = stringResource(R.string.short_message_question)
     val deleteString = stringResource(R.string.delete)
+    val copyString = stringResource(R.string.hh_copy_text)
     val ctx = LocalContext.current
 
     val showDialog = remember { mutableStateOf(false) }
@@ -430,7 +439,8 @@ private fun Messages(
     ) {
         itemsIndexed(
             items = messages,
-            key = { index, message -> "${message.timeStamp}:$index" }
+            // SMS/MMS — по id строки: новое сообщение не пересоздаёт все пузыри (индекс сдвигается у всех)
+            key = { index, message -> if (message.smsId != 0L) "s${message.smsId}" else "${message.timeStamp}:$index" }
         ) { _, message ->
             val down = message.direction == MESSAGE_DOWN
             val sender: String = if (down)
@@ -454,12 +464,19 @@ private fun Messages(
                 else
                     "$info - ${stringResource(R.string.sending_failed)}"
             }
+            val menu = remember { mutableStateOf(false) }   // HHPhone: долгое нажатие — меню; по тапу ничего не удаляется
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(end = 12.dp)
             ) {
-                CustomElements.Button(
-                    onClick = {
+                CustomElements.DropdownMenu(expanded = menu.value, onDismissRequest = { menu.value = false },
+                    items = listOf(copyString, deleteString)) { item ->
+                    menu.value = false
+                    if (item == copyString) {
+                        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("sms", message.message))
+                        return@DropdownMenu
+                    }
                         dialogMessage.value = shortMessageQuestion
                         secondButtonText.value = ""
                         lastButtonText.value = deleteString
@@ -478,8 +495,10 @@ private fun Messages(
                             onMessageDeleted()
                         }
                         showDialog.value = true
-                    },
-                    onLongClick = {},
+                }
+                CustomElements.Button(
+                    onClick = {},
+                    onLongClick = { menu.value = true },
                     shape = if (message.direction == MESSAGE_DOWN)
                         RoundedCornerShape(50.dp, 20.dp, 20.dp, 10.dp)
                     else
@@ -510,17 +529,15 @@ private fun Messages(
                                 Text(text = " " + message.mark, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     color = if (message.mark == "!") MaterialTheme.colorScheme.error else textColor)
                         }
-                        Row {
-                            SelectionContainer {
-                                Text(
-                                    text = message.message,
-                                    color = textColor,
-                                    fontWeight = if (message.direction == MESSAGE_DOWN && message.new)
-                                        FontWeight.Bold
-                                    else
-                                        FontWeight.Normal
-                                )
-                            }
+                        Row {   // без SelectionContainer: он перехватывает долгое нажатие; копирование — в меню
+                            Text(
+                                text = message.message,
+                                color = textColor,
+                                fontWeight = if (message.direction == MESSAGE_DOWN && message.new)
+                                    FontWeight.Bold
+                                else
+                                    FontWeight.Normal
+                            )
                         }
                         if (message.images.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))

@@ -99,7 +99,7 @@ fun HHCallTitle(call: Call, status: String, video: Boolean = false) {
     val number = HHUiLogic.peerKey(call.peerUri)
     val ctx = LocalContext.current
     val line = if (call.ua.account.isMobile) (Utils.simCarrierLabel(ctx) ?: "SIM")   // A4: имя оператора
-        else "HH " + HHPush.userDomain(call.ua.account.aor).first
+        else "SIP " + HHPush.userDomain(call.ua.account.aor).first
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp, start = 24.dp, end = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(status, color = fg.copy(alpha = 0.8f), fontSize = 15.sp)
